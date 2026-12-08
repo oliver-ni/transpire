@@ -131,7 +131,7 @@ let
                   let
                     indices = builtins.filter (index: index != null) (map (def: def.value) defs);
                   in
-                  if indices == [ ] then null else lib.foldl' lib.min (lib.head indices) indices;
+                  if indices == [ ] then null else lib.foldl' lib.max (lib.head indices) indices;
               };
               default = null;
               internal = true;
