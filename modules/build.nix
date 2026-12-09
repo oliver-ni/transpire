@@ -150,7 +150,7 @@ let
       filename = generateFilename object;
       value = builtins.toJSON object;
     in
-    "${pkgs.json2yaml}/bin/json2yaml <<< ${lib.escapeShellArg value} > $out/'${pathEscape filename}'";
+    "${pkgs.yq-go}/bin/yq -P -o yaml <<< ${lib.escapeShellArg value} > $out/'${pathEscape filename}'";
 
   buildCommandsByNs = builtins.mapAttrs (namespace: map buildObjectCommand) rawObjectsByNs;
 
