@@ -149,8 +149,11 @@ let
     let
       filename = generateFilename object;
       value = builtins.toJSON object;
+      # yq leaves these strings bare or in a block scalar it gets wrong: one that
+      # does not start with a printable character, and the YAML 1.1 booleans.
+      quoteUnsafeStrings = ''(... | select(tag == "!!str" and test("^[^!-~]|^(?i:y|n|yes|no|on|off)$"))) style="double"'';
     in
-    "${pkgs.yq-go}/bin/yq -P -o yaml <<< ${lib.escapeShellArg value} > $out/'${pathEscape filename}'";
+    "${pkgs.yq-go}/bin/yq -p json -o yaml ${lib.escapeShellArg quoteUnsafeStrings} <<< ${lib.escapeShellArg value} > $out/'${pathEscape filename}'";
 
   buildCommandsByNs = builtins.mapAttrs (namespace: map buildObjectCommand) rawObjectsByNs;
 
