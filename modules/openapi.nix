@@ -57,8 +57,8 @@ let
   # Sort items by dependency depth, where dependencies are determined by
   # $(VAR_NAME) references in string `value` fields. This ensures that
   # env vars referencing other env vars via Kubernetes variable interpolation
-  # are placed after the vars they reference. For non-env items (containers,
-  # volumes, etc.), no references are found so this degrades to alphabetical.
+  # are placed after the vars they reference. Items of equal depth keep the
+  # order of the list they were defined in, and are otherwise sorted by name.
   sortByVarRefs =
     items:
     let
@@ -102,8 +102,10 @@ let
       let
         da = depths.${a.name};
         db = depths.${b.name};
+        ia = if a._index == null then builtins.length items else a._index;
+        ib = if b._index == null then builtins.length items else b._index;
       in
-      da < db || (da == db && a.name < b.name)
+      da < db || (da == db && (ia < ib || (ia == ib && a.name < b.name)))
     ) items;
 
   # OpenAPI arrays become lists in Nix. If the array is a Kubernetes list-map
@@ -115,10 +117,25 @@ let
     if isNameIndexedList self def then
       let
         baseType = defType self def.items;
-        # Make `name` optional in the item type since it's provided by the key
+        # Make `name` optional in the item type since it's provided by the key.
+        # `_index` is the position of an item defined in a list, whose order
+        # can be significant (e.g. `initContainers`).
         overrideModule =
           { name, ... }:
           {
+            options._index = lib.mkOption {
+              type = lib.mkOptionType {
+                name = "index";
+                merge =
+                  loc: defs:
+                  let
+                    indices = builtins.filter (index: index != null) (map (def: def.value) defs);
+                  in
+                  if indices == [ ] then null else lib.foldl' lib.max (lib.head indices) indices;
+              };
+              default = null;
+              internal = true;
+            };
             config.name = lib.mkDefault name;
           };
         attrsType = lib.types.attrsOf (
@@ -128,9 +145,11 @@ let
       lib.types.coercedTo (lib.types.listOf lib.types.attrs) (
         list:
         builtins.listToAttrs (
-          map (item: {
+          lib.imap0 (index: item: {
             name = item.name;
-            value = item;
+            value = item // {
+              _index = index;
+            };
           }) list
         )
       ) attrsType
@@ -160,7 +179,9 @@ let
                   if value == null then
                     null
                   else
-                    sortByVarRefs (lib.mapAttrsToList (n: v: v // { name = n; }) value);
+                    map (item: removeAttrs item [ "_index" ]) (
+                      sortByVarRefs (lib.mapAttrsToList (n: v: v // { name = n; }) value)
+                    );
               }
             )
           )
